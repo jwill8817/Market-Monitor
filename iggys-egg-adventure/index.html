@@ -331,9 +331,8 @@ function buildLevel(lvl) {
   if (lvl === 20) { buildCarnoLevel();      return; }
   if (lvl === 21) { buildYantuLevel();      return; }
   if (lvl === 22) { buildMegaloLevel();     return; }
-  if (lvl === 23) { buildMamenchLevel();    return; }
-  if (lvl === 24) { buildMonoLevel();       return; }
-  if (lvl === 25) { buildTRexLevel();       return; }
+  if (lvl === 23) { buildMonoLevel();       return; }
+  if (lvl === 24) { buildTRexLevel();       return; }
 
   // Ground
   for (let x=0; x<WORLD_W; x+=80)
@@ -909,7 +908,7 @@ function updateBoss(dt) {
     boss.defeatTimer -= dt;
     if (boss.defeatTimer <= 0 && state==='playing') {
       const nextLevel = level + 1;
-      if (nextLevel > 25) {
+      if (nextLevel > 24) {
         state='win';
         showMessage('🏆 ULTIMATE CHAMPION!',
           `Iggy defeated ALL the bosses!\n\nYou are the greatest dinosaur\nadventurer EVER!\n\nScore: ${score} 🥚`, 'Play Again! 🦖');
@@ -938,9 +937,8 @@ function updateBoss(dt) {
           20: ['🌋 Volcanic Land!',     'The CARNOTAURUS and its horns!\nJump on its head 5 times!\nIt charges FAST!',                             'Charge! 🌋'],
           21: ['🏔️ Mountain Summit!',   'YANTUANOSAURUS rules the peaks!\nJump on its head 6 times!\nWatch for the boulder rockslide!',             'Climb! 🏔️'],
           22: ['🪨 Underground Lair!',  'MEGALOSAURUS lurks in the dark!\nJump on its head 5 times!\nDodge the ground-shaking STOMP!',             'Dig In! 🪨'],
-          23: ['🦕 Long Neck Danger!',  'MAMENCHIASAURUS snaps with that giant neck!\nJump on its head 6 times!\nDodge the lunging snatch!',          'Duck! 🦕'],
-          24: ['🦎 Double Crested!',    'MONOLOPHOSAURUS has TWO crests and an attitude!\nJump on its head 5 times!\nDodge the crest screech blasts!', 'Charge! 🦎'],
-          25: ['💀 FINAL BOSS!',        'THE T-REX — King of them all!\nJump on its head 7 times!\nBeware the ROAR!',                                 'Face It! 🦖'],
+          23: ['🦎 Double Crested!',    'MONOLOPHOSAURUS has TWO crests and an attitude!\nJump on its head 5 times!\nDodge the crest screech blasts!', 'Charge! 🦎'],
+          24: ['💀 FINAL BOSS!',        'THE T-REX — King of them all!\nJump on its head 7 times!\nBeware the ROAR!',                                 'Face It! 🦖'],
         };
         const w = warns[level];
         showMessage(w[0], w[1], w[2]);
@@ -6588,35 +6586,6 @@ function drawBackground() {
   }
 
   if (level === 23) {
-    // ── Ancient Forest — Mamenchiasaurus ──
-    const aGrad = ctx.createLinearGradient(0,0,0,H);
-    aGrad.addColorStop(0,'#1a3d14'); aGrad.addColorStop(0.6,'#2e5a24'); aGrad.addColorStop(1,'#1a4010');
-    ctx.fillStyle=aGrad; ctx.fillRect(0,0,W,H);
-    ctx.fillStyle='#143010';
-    [0,180,370,560,740,930,1120,1300].forEach((tx,i)=>{
-      const ph=100+i%3*50;
-      const tpx=(tx-(cameraX*0.2))%WORLD_W;
-      if(tpx>-100&&tpx<W+100){
-        ctx.fillRect(tpx-10,H-64-ph,20,ph);
-        ctx.beginPath(); ctx.arc(tpx,H-64-ph,40+i%2*20,0,Math.PI*2); ctx.fill();
-      }
-    });
-    ctx.save(); ctx.globalAlpha=0.15;
-    const mGrad2=ctx.createLinearGradient(0,H-120,0,H);
-    mGrad2.addColorStop(0,'rgba(180,255,180,0)'); mGrad2.addColorStop(1,'rgba(180,255,180,1)');
-    ctx.fillStyle=mGrad2; ctx.fillRect(0,H-120,W,120);
-    ctx.restore();
-    ctx.save(); ctx.globalAlpha=0.06; ctx.fillStyle='#aaffaa';
-    for(let i=0;i<5;i++){
-      const lx=100+i*200-(cameraX*0.1)%WORLD_W;
-      ctx.beginPath(); ctx.moveTo(lx-20,0); ctx.lineTo(lx+20,0); ctx.lineTo(lx+40,H); ctx.lineTo(lx-40,H); ctx.fill();
-    }
-    ctx.restore();
-    ctx.fillStyle='#1a4010'; ctx.fillRect(0,H-64,W,8);
-    return;
-  }
-
-  if (level === 24) {
     // ── Triassic Canyon — Monolophosaurus ──
     const tGrad = ctx.createLinearGradient(0,0,0,H);
     tGrad.addColorStop(0,'#b04010'); tGrad.addColorStop(0.5,'#8c3200'); tGrad.addColorStop(1,'#5a2000');
@@ -6644,7 +6613,7 @@ function drawBackground() {
     return;
   }
 
-  if (level === 25) {
+  if (level === 24) {
     // ── Dark Jungle — T-Rex FINAL BOSS ──
     const jGrad=ctx.createLinearGradient(0,0,0,H);
     jGrad.addColorStop(0,'#1a2e0a'); jGrad.addColorStop(1,'#2e4a1a');
@@ -6864,9 +6833,8 @@ function drawBossHUD() {
     14:'🌿 NEOVENATOR',      15:'❄️ CRYOLOPHOSAURUS',  16:'🦇 ALBERTOSAURUS',
     17:'🌌 KRONOSAURUS',     18:'🏔️ GIGANOTOSAURUS',   19:'🟤 TARBOSAURUS',
     20:'🌋 CARNOTAURUS',     21:'🏔️ YANTUANOSAURUS',   22:'🪨 MEGALOSAURUS',
-    23:'🦕 MAMENCHIASAURUS',
-    24:'🦎 MONOLOPHOSAURUS',
-    25:'🦖 T-REX — FINAL BOSS'
+    23:'🦎 MONOLOPHOSAURUS',
+    24:'🦖 T-REX — FINAL BOSS'
   };
   ctx.fillStyle='#fff'; ctx.font='bold 13px Comic Sans MS';
   ctx.textAlign='center'; ctx.fillText(bossNames[level]||'BOSS', W/2, by+bh-5);
@@ -6947,9 +6915,8 @@ function draw() {
     else if (level===20) drawCarnotaurus(boss);
     else if (level===21) drawYantuanosaurus(boss);
     else if (level===22) drawMegalosaurus(boss);
-    else if (level===23) drawMamenchiasaurus(boss);
-    else if (level===24) drawMonolophosaurus(boss);
-    else if (level===25) drawTRex(boss);
+    else if (level===23) drawMonolophosaurus(boss);
+    else if (level===24) drawTRex(boss);
   }
   bossProjectiles.forEach(drawBossProjectile);
   // Shockwaves (T-Rex roar)
@@ -7072,8 +7039,7 @@ const LEVEL_NAMES = {
   13:'🌊 Mosasaurus', 14:'🌿 Neovenator', 15:'❄️ Cryolophosaurus',
   16:'🦇 Albertosaurus', 17:'🌌 Kronosaurus', 18:'🏔️ Giganotosaurus',
   19:'🟤 Tarbosaurus', 20:'🌋 Carnotaurus', 21:'🏔️ Yantuanosaurus',
-  22:'🪨 Megalosaurus', 23:'🦕 Mamenchiasaurus',
-  24:'🦎 Monolophosaurus', 25:'💀 T-Rex FINAL'
+  22:'🪨 Megalosaurus', 23:'🦎 Monolophosaurus', 24:'💀 T-Rex FINAL'
 };
 const LEVEL_SUBS = {
   1:'Sunny Meadow', 2:'Prehistoric Forest', 3:'Ancient Badlands', 4:'Arid Savanna',
@@ -7081,15 +7047,14 @@ const LEVEL_SUBS = {
   9:'Toxic Swamp', 10:'Lake', 11:'Stormy Lake', 12:'Stormy River',
   13:'Sea', 14:'Swamp', 15:'Antarctic Ice', 16:'Dark Cave',
   17:'Twilight Zone', 18:'Rocky Cliffs', 19:'Mud Pit', 20:'Volcanic Land',
-  21:'Mountain Summit', 22:'Underground Lair', 23:'Ancient Forest',
-  24:'Triassic Canyon', 25:'Dark Jungle'
+  21:'Mountain Summit', 22:'Underground Lair', 23:'Triassic Canyon', 24:'Dark Jungle'
 };
 
 function openLevelSelect() {
   document.getElementById('message').style.display='none';
   const grid = document.getElementById('lvl-grid');
   grid.innerHTML = '';
-  for (let i=1; i<=25; i++) {
+  for (let i=1; i<=24; i++) {
     const btn = document.createElement('button');
     btn.className = 'lvl-btn';
     btn.innerHTML = `<span class="lvl-num">Level ${i}</span>${LEVEL_NAMES[i]||''}`;
@@ -7278,7 +7243,7 @@ function toggleMute(){
 showMessage('🦖 Iggy\'s Egg Adventure!',
   'Playing as: <b>Iggy</b> (Velociraptor)\n' +
   '⬅️➡️ Move &nbsp;•&nbsp; ⬆️/Space Jump &nbsp;•&nbsp; 🥚 Collect eggs &nbsp;•&nbsp; 👹 Stomp dinos\n' +
-  '⚠️ 25 levels — defeat all the dinosaur bosses!\n' +
+  '⚠️ 24 levels — defeat all the dinosaur bosses!\n' +
   '🟢 <b>Normal</b> — 3 lives &nbsp;|&nbsp; ⭐ <b>Easy</b> — no damage',
   "Normal Mode 🦖", true, true);
 document.getElementById('char-select-btn').style.display='inline-block';
