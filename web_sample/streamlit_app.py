@@ -5057,21 +5057,25 @@ def panel_regression():
                     'Rolling factor betas — multivariate β of each model factor over time; '
                     '<b>solid &amp; thick</b> where significant (p&lt;0.05), <b>dotted</b> where not</span>',
                     unsafe_allow_html=True)
-        _wmin=len(cols)+3
+        # Rolling betas run on ALL factors you entered (full rolling multivariate OLS), not just the
+        # ones the main model (Lasso/Elastic Net) selected — so every input factor is available.
+        _rbcols=list(Xall.columns)
+        _wmin=len(_rbcols)+3
         if len(frame) <= _wmin+1:
             st.caption("Not enough observations for a rolling window here — widen the date range or reduce factors.")
         else:
-            _sig_cols=[c for i,c in enumerate(cols) if pvals[i+1]<0.05]
+            _sig_cols=[c for i,c in enumerate(cols) if pvals[i+1]<0.05]   # model-significant → default plot
             _unit="months" if freq=="Monthly" else "days"
             _wmax=len(frame)-1
             _wdef=max(_wmin, min(36 if freq=="Monthly" else 120, _wmax))
             rc1,rc2=st.columns([1,2])
             rw=int(rc1.number_input(f"Rolling window ({_unit})", min_value=_wmin, max_value=_wmax,
                                     value=_wdef, step=1, key="reg_mbwin"))
-            pick=rc2.multiselect("Factors to plot", cols, default=(_sig_cols or cols)[:6], key="reg_mbfac")
+            pick=rc2.multiselect("Factors to plot", _rbcols,
+                                 default=[c for c in (_sig_cols or _rbcols) if c in _rbcols][:6], key="reg_mbfac")
             if pick:
-                _Y=frame["__Y__"].values; _X=frame[cols].values; _idx=frame.index
-                _ci={c:cols.index(c) for c in pick}
+                _Y=frame["__Y__"].values; _X=frame[_rbcols].values; _idx=frame.index
+                _ci={c:_rbcols.index(c) for c in pick}
                 bser={c:[] for c in pick}; pser={c:[] for c in pick}; dts=[]
                 for t in range(rw, len(frame)+1):
                     f2=_ols_fit(_Y[t-rw:t], _X[t-rw:t]); dts.append(_idx[t-1])
@@ -5093,10 +5097,12 @@ def panel_regression():
                 mbfig.add_hline(y=0,line=dict(color=TEXT3,dash="dash"))
                 base_layout(mbfig,f"Rolling {rw}-{_unit[:2]} factor betas  ·  solid = significant (p<0.05)","",h=430)
                 st.plotly_chart(mbfig, use_container_width=True, key="reg_mbchart")
-                st.caption("Each line = a factor's β from a **rolling multivariate OLS** (all model factors present, "
-                           "so betas are partial / holding-others-constant). **Solid & thick** where that factor is "
-                           "significant in the window (p<0.05); **dotted** where it isn't. Default plots the "
-                           "full-sample significant factors — add/remove any above.")
+                st.caption("Each line = a factor's β from a **rolling multivariate OLS on all the factors you "
+                           "entered** (partial / holding-others-constant) — independent of the main model's "
+                           "Lasso/Elastic-Net selection, so **every input factor is available here**, not just the "
+                           "selected ones. **Solid & thick** where that factor is significant in the window "
+                           "(p<0.05); **dotted** where it isn't. Default plots the full-sample significant factors — "
+                           "add/remove any above.")
                 try:
                     _xls=rolling_beta_xlsx(dts, bser, pser, pick, rw, _unit[:2]); _charted=True
                 except Exception:
