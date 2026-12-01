@@ -4765,6 +4765,23 @@ def panel_regression():
                         axis=1, join="inner").dropna()
         if frame.empty:
             st.warning("No overlapping dates between Y and the selected factors."); return
+        # Coverage diagnostic — the fit spans only dates where EVERY series has data (inner join),
+        # so one short series clips the whole window. Show which one sets each edge.
+        _cov=[("Y · "+ylabel, ys)]+[("X · "+l, s) for l,s in xser.items()]
+        _cov=[(l,s) for l,s in _cov if s is not None and not s.empty]
+        _sl=max(_cov, key=lambda r:r[1].index.min())[0]   # latest start → caps the start
+        _el=min(_cov, key=lambda r:r[1].index.max())[0]    # earliest end → caps the end
+        with st.expander(f"ℹ️ Common window {frame.index.min().date()} → {frame.index.max().date()}  ·  "
+                         f"start set by {_sl}, end set by {_el}"):
+            h='<div class="tbl-wrap"><table class="jaws"><tr><th>Series</th><th>From</th><th>To</th></tr>'
+            for l,s in sorted(_cov, key=lambda r:r[1].index.max()):
+                cc=YELLOW if (l==_sl or l==_el) else TEXT2
+                h+=(f"<tr><td style='text-align:left;color:{cc}'>{l}</td>"
+                    f"<td style='color:{cc}'>{s.index.min().date()}</td>"
+                    f"<td style='color:{cc}'>{s.index.max().date()}</td></tr>")
+            st.markdown(h+"</table></div>", unsafe_allow_html=True)
+            st.caption("Regression & rolling betas use only dates where **every** series has data (inner join). "
+                       "The highlighted series set the window edges — drop or swap one to extend the range.")
         # Default window = the full common overlap of Y and all factors; narrow it optionally.
         _lo, _hi = frame.index.min().date(), frame.index.max().date()
         if st.checkbox(f"Custom date range (default = full overlap {_lo} → {_hi})",
