@@ -5117,9 +5117,26 @@ def panel_regression():
         st.markdown(f'<span style="color:{TEXT2};font-family:Consolas;font-size:12px;">'
                     'Rolling beta &amp; p-value — pick X &amp; Y, window, and time frame</span>',
                     unsafe_allow_html=True)
+        if "reg_rbx" not in st.session_state: st.session_state["reg_rbx"]="SPY"
+        if "reg_rby" not in st.session_state: st.session_state["reg_rby"]="AGG"
         rb1,rb2=st.columns(2)
-        bx=rb1.text_input("X (ticker / FRED id)", "SPY", key="reg_rbx").strip()
-        by=rb2.text_input("Y (ticker / FRED id)", "AGG", key="reg_rby").strip()
+        with rb1:
+            st.caption(f"X (independent) — currently **{st.session_state['reg_rbx']}**")
+            if _HAS_SEARCHBOX:
+                _x=st_searchbox(search_instruments, placeholder="Search a ticker / name / FRED id…", key="reg_rbx_sb")
+                if _x: st.session_state["reg_rbx"]=_x
+            else:
+                st.session_state["reg_rbx"]=st.text_input("X", st.session_state["reg_rbx"], key="reg_rbx_ti",
+                                                          label_visibility="collapsed").strip()
+        with rb2:
+            st.caption(f"Y (dependent) — currently **{st.session_state['reg_rby']}**")
+            if _HAS_SEARCHBOX:
+                _y=st_searchbox(search_instruments, placeholder="Search a ticker / name / FRED id…", key="reg_rby_sb")
+                if _y: st.session_state["reg_rby"]=_y
+            else:
+                st.session_state["reg_rby"]=st.text_input("Y", st.session_state["reg_rby"], key="reg_rby_ti",
+                                                          label_visibility="collapsed").strip()
+        bx=str(st.session_state["reg_rbx"]).strip(); by=str(st.session_state["reg_rby"]).strip()
         unitf="months" if freq=="Monthly" else "days"
         rb3,rb4,rb5=st.columns([1,1,1])
         w=int(rb3.number_input(f"Rolling window ({unitf})", min_value=3, max_value=2000,
