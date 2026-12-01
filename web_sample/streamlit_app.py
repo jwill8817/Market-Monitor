@@ -5348,10 +5348,27 @@ def panel_corr():
         st.markdown(f'<span style="color:{TEXT2};font-family:Consolas;font-size:12px;">'
                     'Rolling correlation — pick two series, window, and time frame</span>',
                     unsafe_allow_html=True)
-        # Standalone pair (any ticker / FRED id) — defaults SPY vs AGG, 6-mo, 10yr
+        # Standalone pair (any instrument in the database) — type-ahead search; defaults SPY vs AGG.
+        if "corr_a" not in st.session_state: st.session_state["corr_a"]="SPY"
+        if "corr_b" not in st.session_state: st.session_state["corr_b"]="AGG"
         rc1,rc2=st.columns(2)
-        a=rc1.text_input("Series A (ticker / FRED id)", "SPY", key="corr_a").strip()
-        b=rc2.text_input("Series B (ticker / FRED id)", "AGG", key="corr_b").strip()
+        with rc1:
+            st.caption(f"Series A — currently **{st.session_state['corr_a']}**")
+            if _HAS_SEARCHBOX:
+                _sa=st_searchbox(search_instruments, placeholder="Search a ticker / name / FRED id…", key="corr_a_sb")
+                if _sa: st.session_state["corr_a"]=_sa
+            else:
+                st.session_state["corr_a"]=st.text_input("Series A", st.session_state["corr_a"], key="corr_a_ti",
+                                                         label_visibility="collapsed").strip()
+        with rc2:
+            st.caption(f"Series B — currently **{st.session_state['corr_b']}**")
+            if _HAS_SEARCHBOX:
+                _sb=st_searchbox(search_instruments, placeholder="Search a ticker / name / FRED id…", key="corr_b_sb")
+                if _sb: st.session_state["corr_b"]=_sb
+            else:
+                st.session_state["corr_b"]=st.text_input("Series B", st.session_state["corr_b"], key="corr_b_ti",
+                                                         label_visibility="collapsed").strip()
+        a=str(st.session_state["corr_a"]).strip(); b=str(st.session_state["corr_b"]).strip()
         unit="months" if freq=="Monthly" else "days"
         rc3,rc4,rc5=st.columns([1,1,1])
         win=rc3.number_input(f"Rolling window ({unit})", min_value=2, max_value=2000,
