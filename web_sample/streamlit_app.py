@@ -886,7 +886,7 @@ def _futures_quotes():
     codes=[s for _,s in syms]
     try:
         mins=yf.download(codes, period="2d", interval="5m", prepost=True, group_by="ticker",
-                         threads=True, progress=False)
+                         threads=False, progress=False)
     except Exception:
         return []
     out=[]
@@ -932,8 +932,8 @@ def _session_movers():
     uni=_MOVER_UNIVERSE
     try:
         mins=yf.download(uni, period="2d", interval="5m", prepost=True, group_by="ticker",
-                         threads=True, progress=False)
-        days=yf.download(uni, period="7d", interval="1d", group_by="ticker", threads=True, progress=False)
+                         threads=False, progress=False)
+        days=yf.download(uni, period="7d", interval="1d", group_by="ticker", threads=False, progress=False)
     except Exception:
         return []
     out=[]

@@ -96,7 +96,7 @@ def _pxcache_save():
 
 
 def _yf_download(tickers, start, adjusted):
-    kw = dict(interval="1d", auto_adjust=adjusted, group_by="ticker", threads=True, progress=False)
+    kw = dict(interval="1d", auto_adjust=adjusted, group_by="ticker", threads=False, progress=False)
     if start is not None:
         return yf.download(list(tickers), start=str(start), **kw)
     return yf.download(list(tickers), period="max", **kw)
