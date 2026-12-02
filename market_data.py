@@ -185,6 +185,7 @@ def price_histories(symbols, start=None, adjusted=True):
 
 INDICES = {
     "S&P 500":    "^GSPC",
+    "S&P 500 Equal Wt (RSP)": "RSP",   # Invesco S&P 500 Equal Weight ETF (total return)
     "NASDAQ":     "^IXIC",
     "DOW":        "^DJI",
     "FTSE 100":   "^FTSE",
