@@ -152,8 +152,49 @@ def _yf_fallback(target_date):
 
 # ── Public API ────────────────────────────────────────────────
 
+# FRED constant-maturity series per maturity — the reliable full-curve source (all 13 tenors).
+_FRED_CMT = {"1 Mo": "DGS1MO", "2 Mo": "DGS2MO", "3 Mo": "DGS3MO", "4 Mo": "DGS4MO",
+             "6 Mo": "DGS6MO", "1 Yr": "DGS1", "2 Yr": "DGS2", "3 Yr": "DGS3", "5 Yr": "DGS5",
+             "7 Yr": "DGS7", "10 Yr": "DGS10", "20 Yr": "DGS20", "30 Yr": "DGS30"}
+
+
+def _fred_curve(target_date):
+    """Full nominal par curve from FRED (all maturities, incl. 2/3/7/20 Yr). Value as of the last
+    observation on/before target_date, per series."""
+    try:
+        import fi_spreads as fs
+    except Exception:
+        return None
+    dstr = target_date.strftime("%Y-%m-%d")
+    yields = {m: None for m in MATURITIES}
+    asof = None
+    for mat, sid in _FRED_CMT.items():
+        try:
+            d, v = fs._fred_fetch_all(sid)
+            if not d:
+                continue
+            last = None
+            for dd, vv in zip(d, v):
+                ds = str(dd)[:10]
+                if ds <= dstr and vv is not None:
+                    last = (ds, vv)
+            if last is not None:
+                yields[mat] = round(float(last[1]), 2)
+                if asof is None or last[0] > asof:
+                    asof = last[0]
+        except Exception:
+            pass
+    if any(y is not None for y in yields.values()):
+        return {"date": asof or dstr, "yields": yields, "source": "FRED"}
+    return None
+
+
 def fetch_curve_for_date(target_date: datetime):
-    """Nominal par yield curve (13 maturities). Falls back to yfinance."""
+    """Nominal par yield curve (13 maturities). FRED (full curve) first, then the Treasury-site
+    scrape, then a 4-point yfinance fallback."""
+    row = _fred_curve(target_date)
+    if row:
+        return row
     row = _scrape_table("daily_treasury_yield_curve", target_date,
                         _NOM_COL_MAP, MATURITIES)
     if row and any(v is not None for v in row["yields"].values()):
