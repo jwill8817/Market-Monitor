@@ -232,7 +232,8 @@ def md_returns(key, custom_start=None, custom_end=None, absolute=False):
           "hedge_funds":getattr(md,"HEDGE_FUNDS",{}),
           "risk_premia":getattr(md,"RISK_PREMIA",{}),
           "aqr":getattr(md,"AQR_FUNDS",{}),
-          "crypto":getattr(md,"CRYPTO",{})}
+          "crypto":getattr(md,"CRYPTO",{}),
+          "levered":getattr(md,"LEVERED",{})}
     cs=pd.Timestamp(custom_start).date() if custom_start else None
     ce=pd.Timestamp(custom_end).date() if custom_end else None
     try:
@@ -250,7 +251,8 @@ def md_calendar(key, n_years=6, absolute=False):
           "hedge_funds":getattr(md,"HEDGE_FUNDS",{}),
           "risk_premia":getattr(md,"RISK_PREMIA",{}),
           "aqr":getattr(md,"AQR_FUNDS",{}),
-          "crypto":getattr(md,"CRYPTO",{})}
+          "crypto":getattr(md,"CRYPTO",{}),
+          "levered":getattr(md,"LEVERED",{})}
     return md.fetch_calendar_returns(dmap[key], n_years=n_years, absolute=absolute), dmap[key]
 
 @st.cache_data(ttl=900, show_spinner=False)
@@ -6393,17 +6395,63 @@ def panel_global_rates(k):
                      ranges=["1Y","2Y","3Y","5Y","10Y","All"], range_index=2)
 
 # ── Slot dispatcher ─────────────────────────────────────────────
+def panel_levered_spread(k):
+    """Spread of each leveraged ETF vs its unlevered underlying — the net leverage contribution
+    (incl. volatility decay) over standard periods."""
+    import market_data as md
+    pairs=getattr(md,"LEVERED_PAIRS",[])
+    if not pairs:
+        st.info("No levered-ETF pairs configured."); return
+    uni={}
+    for lev,_lbl,und,_m in pairs: uni[lev]=lev; uni[und]=und
+    with st.spinner("Loading levered vs unlevered…"):
+        try: data=md.fetch_returns(uni)
+        except Exception: data=None
+    if not isinstance(data,dict) or not data:
+        st.warning("Levered-ETF data unavailable right now (data source). Try again shortly."); return
+    _periods=[("1D","change_1d"),("WTD","WTD"),("MTD","MTD"),("QTD","QTD"),("YTD","YTD"),
+              ("1Y","1Y"),("3Y*","3Y"),("5Y*","5Y")]
+    def _val(d,key): return (d.get("change_1d") if key=="change_1d" else (d.get("returns") or {}).get(key))
+    hdr=["Levered ETF","Underlying","Mult"]+[p for p,_ in _periods]
+    h='<div class="tbl-wrap"><table class="jaws"><tr>'+"".join(f"<th>{c}</th>" for c in hdr)+"</tr>"
+    rows=[]
+    for lev,label,und,mult in pairs:
+        lv=data.get(lev); uv=data.get(und)
+        if not isinstance(lv,dict) or not isinstance(uv,dict): continue
+        cells=""; row={"Levered":lev,"Name":label,"Underlying":und,"Mult":f"{mult}x"}
+        for plabel,pk in _periods:
+            lvv=_val(lv,pk); uvv=_val(uv,pk)
+            sp=(lvv-uvv) if (lvv is not None and uvv is not None) else None
+            row[plabel]=(round(sp,2) if sp is not None else None)
+            cells+=(f"<td style='color:{TEXT3}'>—</td>" if sp is None
+                    else f"<td style='color:{GREEN if sp>=0 else RED}'>{sp:+.2f}%</td>")
+        h+=(f"<tr><td style='text-align:left'>{label}</td><td style='color:{TEXT3}'>{und}</td>"
+            f"<td>{mult}x</td>{cells}</tr>")
+        rows.append(row)
+    if not rows:
+        st.warning("No levered-ETF rows available right now — data source hiccup. Try again shortly."); return
+    st.markdown(h+"</table></div>", unsafe_allow_html=True)
+    st.caption("**Spread = levered-ETF return − its unlevered underlying's return** (percentage points), per period "
+               "— the **net contribution of the leverage**. Positive = the gearing paid off (a steady trending move); "
+               "negative = **volatility decay / compounding drag** ate into the geared return (choppy or reversing "
+               "markets). A 3× fund gains roughly 3× in a smooth up-trend but loses more than 3× on the downside and "
+               "bleeds in chop — so this isn't simply (mult−1)× the underlying. **3Y*/5Y* are annualized (CAGR)**; the "
+               "rest are cumulative. ETFs are total-return. Source: Yahoo.")
+    if rows: dl(pd.DataFrame(rows),"Export","JAWS_levered_spread.xlsx",k+"_dl")
+
 RETURN_CATS={"Equity Indices":"indices","Volatility & Correlation":"volatility","FX":"fx",
              "Fixed Income":"fixed_income","Municipals":"munis","Factor ETFs":"factors",
-             "Commodities":"commodities","US Sectors":"sectors","Hedge Funds":"hedge_funds",
+             "Commodities":"commodities","US Sectors":"sectors","Levered ETFs":"levered",
+             "Hedge Funds":"hedge_funds",
              "Risk Premia":"risk_premia","AQR Strategies":"aqr","Crypto":"crypto"}
 # Tabs shown above each quadrant (radio = lazy: only the selected one loads).
-TABLE_TABS=["Watchlist","Custom Data"]+list(RETURN_CATS.keys())+["FI Spreads","US Rates","Global Rates","Funding","Inflation","L/S Factors","Valuation"]
+TABLE_TABS=["Watchlist","Custom Data"]+list(RETURN_CATS.keys())+["Levered Spread","FI Spreads","US Rates","Global Rates","Funding","Inflation","L/S Factors","Valuation"]
 PANEL_TABS=["Yield Curve","Chart","Realized Vol","Scanner"]
 
 def _dispatch(sel, k):
     if sel in RETURN_CATS:    panel_returns(RETURN_CATS[sel], sel, k)
     elif sel=="FI Spreads":   panel_analytics(spreads_analytics,"Spreads","JAWS_FI_Spreads.xlsx",k)
+    elif sel=="Levered Spread": panel_levered_spread(k)
     elif sel=="US Rates":     panel_rates(k)
     elif sel=="Global Rates": panel_global_rates(k)
     elif sel=="Funding":      panel_analytics(funding_analytics,"Funding","JAWS_Funding.xlsx",k)

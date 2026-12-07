@@ -199,6 +199,30 @@ INDICES = {
     "MSCI EM":    "EEM",
 }
 
+# Leveraged ETFs vs their unlevered underlying.
+# (levered ticker, display label, unlevered ticker, stated daily multiple)
+LEVERED_PAIRS = [
+    ("UPRO", "UPRO — S&P 500 3x",        "SPY",  3),
+    ("SPXL", "SPXL — S&P 500 3x",        "SPY",  3),
+    ("SSO",  "SSO — S&P 500 2x",         "SPY",  2),
+    ("TQQQ", "TQQQ — Nasdaq 100 3x",     "QQQ",  3),
+    ("QLD",  "QLD — Nasdaq 100 2x",      "QQQ",  2),
+    ("UDOW", "UDOW — Dow 30 3x",         "DIA",  3),
+    ("TNA",  "TNA — Russell 2000 3x",    "IWM",  3),
+    ("SOXL", "SOXL — Semiconductors 3x", "SOXX", 3),
+    ("FAS",  "FAS — Financials 3x",      "XLF",  3),
+    ("TECL", "TECL — Technology 3x",     "XLK",  3),
+    ("CURE", "CURE — Healthcare 3x",     "XLV",  3),
+    ("ERX",  "ERX — Energy 2x",          "XLE",  2),
+    ("LABU", "LABU — Biotech 3x",        "XBI",  3),
+    ("NUGT", "NUGT — Gold Miners 2x",    "GDX",  2),
+    ("TMF",  "TMF — 20Y+ Treasury 3x",   "TLT",  3),
+    ("DRN",  "DRN — Real Estate 3x",     "IYR",  3),
+    ("YINN", "YINN — China 3x",          "FXI",  3),
+]
+# {display label: ticker} for the Levered ETF returns table.
+LEVERED = {lbl: tk for tk, lbl, _u, _m in LEVERED_PAIRS}
+
 # Treasury benchmark yields only
 RATES = {
     "Fed Funds (proxy)": "^IRX",   # 3M T-bill ≈ effective fed funds
