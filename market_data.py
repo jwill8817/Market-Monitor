@@ -524,8 +524,6 @@ def _annualized(start_price, end_price, years):
 
 # Periods that get annualized (>1Y)
 _ANNUALIZE = {"3Y": 3, "5Y": 5, "10Y": 10}
-# "To-date" periods anchored to the prior period's last close (not the first bar inside)
-_TO_DATE = {"WTD", "MTD", "QTD", "YTD"}
 
 _MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
            "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
@@ -535,9 +533,9 @@ def fetch_calendar_returns(ticker_dict, n_years=6, absolute=False):
     """Calendar-period performance for each ticker:
       price, 1D, MTD, QTD, YTD, current-year Q1..Q4, current-year months (Jan..now),
       and full prior-CALENDAR-year returns keyed by the actual year (descending).
-    Period returns come from resampled period-end closes so each cell measures from the
-    prior period's close (e.g. Dec-31 → Dec-31 for a full year). absolute=True gives level
-    differences instead of % (for yield-like series)."""
+    Close-to-close convention: each period measures from the close of its FIRST trading day to
+    the close of its LAST trading day (e.g. a month = first close → last close of that month),
+    matching the custom date picker. absolute=True gives level differences instead of %."""
     import pandas as pd
     today = datetime.date.today()
     cur_year = today.year
@@ -570,47 +568,56 @@ def fetch_calendar_returns(ticker_dict, n_years=6, absolute=False):
                     close = _rc
             current = float(close.iloc[-1])
             prev = float(close.iloc[-2]) if len(close) > 1 else current
-            me = close.resample("ME").last().dropna()    # month-end closes
-            qe = close.resample("QE").last().dropna()     # quarter-end closes
-            ye = close.resample("YE").last().dropna()     # year-end closes
+            # First and last close of each calendar period (close-to-close within the period).
+            me_first = close.resample("ME").first().dropna(); me_last = close.resample("ME").last().dropna()
+            qe_first = close.resample("QE").first().dropna(); qe_last = close.resample("QE").last().dropna()
+            ye_first = close.resample("YE").first().dropna(); ye_last = close.resample("YE").last().dropna()
 
-            def _period_ret(ser, mask_year=None, mask_q=None, mask_month=None):
-                """Return for the period-end bar matching the filters vs the prior bar."""
-                for i in range(len(ser) - 1, -1, -1):
-                    idx = ser.index[i]
+            def _period_ret(first_ser, last_ser, mask_year=None, mask_q=None, mask_month=None):
+                """Return within the matching period: first close of the period → last close."""
+                for i in range(len(last_ser) - 1, -1, -1):
+                    idx = last_ser.index[i]
                     if mask_year is not None and idx.year != mask_year:
                         continue
                     if mask_q is not None and idx.quarter != mask_q:
                         continue
                     if mask_month is not None and idx.month != mask_month:
                         continue
-                    base = float(ser.iloc[i - 1]) if i >= 1 else None
-                    return _chg(base, float(ser.iloc[i]))
+                    try:
+                        base = float(first_ser.loc[idx])
+                    except KeyError:
+                        base = None
+                    return _chg(base, float(last_ser.iloc[i]))
                 return None
 
             rec = {"price": price_disp, "1D": _chg(prev, current),
                    "basis": _return_basis(ticker, absolute)}
-            # To-date: current-period end bar (holds the latest price) vs prior period end.
-            rec["MTD"] = _chg(float(me.iloc[-2]), current) if len(me) >= 2 else None
-            rec["QTD"] = _chg(float(qe.iloc[-2]), current) if len(qe) >= 2 else None
-            rec["YTD"] = _chg(float(ye.iloc[-2]), current) if len(ye) >= 2 else None
+            # To-date: first close of the current period → latest close.
+            rec["MTD"] = _chg(float(me_first.iloc[-1]), current) if len(me_first) >= 1 else None
+            rec["QTD"] = _chg(float(qe_first.iloc[-1]), current) if len(qe_first) >= 1 else None
+            rec["YTD"] = _chg(float(ye_first.iloc[-1]), current) if len(ye_first) >= 1 else None
             # Current-year quarters
-            rec["quarters"] = {f"Q{q}": _period_ret(qe, mask_year=cur_year, mask_q=q)
+            rec["quarters"] = {f"Q{q}": _period_ret(qe_first, qe_last, mask_year=cur_year, mask_q=q)
                                for q in (1, 2, 3, 4)}
             # Current-year months (only those with data)
             months = {}
             for m in range(1, 13):
-                v = _period_ret(me, mask_year=cur_year, mask_month=m)
+                v = _period_ret(me_first, me_last, mask_year=cur_year, mask_month=m)
                 if v is not None:
                     months[_MONTHS[m - 1]] = v
             rec["months"] = months
-            # Prior full calendar years (descending), labelled by actual year
+            # Prior full calendar years (descending): first close → last close of each year.
             years = {}
-            for i in range(len(ye) - 1, 0, -1):
-                yr = ye.index[i].year
+            for i in range(len(ye_last) - 1, -1, -1):
+                idx = ye_last.index[i]
+                yr = idx.year
                 if yr >= cur_year:
                     continue
-                years[yr] = _chg(float(ye.iloc[i - 1]), float(ye.iloc[i]))
+                try:
+                    base = float(ye_first.loc[idx])
+                except KeyError:
+                    base = None
+                years[yr] = _chg(base, float(ye_last.iloc[i]))
                 if len(years) >= n_years:
                     break
             rec["years"] = years
@@ -673,24 +680,10 @@ def fetch_returns(ticker_dict, custom_start=None, custom_end=None, absolute=Fals
             returns = {}
             for period, start in starts.items():
                 start_dt = datetime.datetime.combine(start, datetime.time())
-                # To-date periods (MTD/YTD) anchor to the PRIOR period's last close (e.g. the
-                # last trading day before the 1st of the month), so the move over the whole
-                # period is captured — not the first bar *inside* it (which drops the first
-                # trading day and, early in a month, collapses MTD toward 1D).
-                if period in _TO_DATE:
-                    prior = close[close.index < start_dt]
-                    if not prior.empty:
-                        base = float(prior.iloc[-1])
-                    else:
-                        sub = close[close.index >= start_dt]
-                        base = float(sub.iloc[0]) if not sub.empty else None
-                    if base is None:
-                        returns[period] = None
-                    elif absolute:
-                        returns[period] = round(current - base, 4)
-                    else:
-                        returns[period] = _pct(base, current)
-                    continue
+                # Close-to-close convention: every period measures from the CLOSE of the first
+                # trading day on/after the period start (the first bar *inside* the period) to the
+                # latest close — identical to the custom date picker (close of first selected date
+                # → close of second selected date), so all cells are homogeneous.
                 subset   = close[close.index >= start_dt]
                 if subset.empty:
                     returns[period] = None
@@ -714,11 +707,9 @@ def fetch_returns(ticker_dict, custom_start=None, custom_end=None, absolute=Fals
                 else:
                     ep = current; end_date = datetime.date.today()
                 if not csub.empty:
-                    # Anchor to the last close BEFORE custom_start (prior period's close), matching
-                    # the MTD/calendar "to-date" convention, so a custom month range (e.g. 11/1-11/30)
-                    # equals that month's calendar return instead of dropping the first trading day.
-                    cprior = close[close.index < cdt]
-                    sp = float(cprior.iloc[-1]) if not cprior.empty else float(csub.iloc[0])
+                    # Close of the first selected date (first bar on/after custom_start) → close of
+                    # the second selected date; same close-to-close convention as every period.
+                    sp = float(csub.iloc[0])
                     if absolute:
                         returns["Custom"] = round(ep - sp, 4)
                     else:
