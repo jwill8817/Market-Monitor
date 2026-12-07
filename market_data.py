@@ -691,16 +691,25 @@ def fetch_returns(ticker_dict, custom_start=None, custom_end=None, absolute=Fals
                     else:
                         returns[period] = _pct(base, current)
                     continue
-                subset   = close[close.index >= start_dt]
-                if subset.empty:
+                # Trailing windows (1Y/3Y/5Y/10Y): anchor to the close AS OF the window start
+                # ~N years ago — the last bar on/before that date — so the FULL period is
+                # captured (1Y = close ~12 months ago → latest close), not a bar a day or two
+                # inside the window. Fall back to the first bar on/after when no earlier bar
+                # exists (e.g. 10Y at the edge of the fetched history).
+                at = close[close.index <= start_dt]
+                if not at.empty:
+                    base = float(at.iloc[-1])
+                else:
+                    sub = close[close.index >= start_dt]
+                    base = float(sub.iloc[0]) if not sub.empty else None
+                if base is None:
                     returns[period] = None
                 elif absolute:
-                    returns[period] = round(current - float(subset.iloc[0]), 4)
+                    returns[period] = round(current - base, 4)
                 elif period in _ANNUALIZE:
-                    returns[period] = _annualized(float(subset.iloc[0]), current,
-                                                   _ANNUALIZE[period])
+                    returns[period] = _annualized(base, current, _ANNUALIZE[period])
                 else:
-                    returns[period] = _pct(float(subset.iloc[0]), current)
+                    returns[period] = _pct(base, current)
 
             # Custom date range (start → end; end defaults to latest)
             if custom_start is not None:
