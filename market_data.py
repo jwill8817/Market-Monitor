@@ -714,7 +714,11 @@ def fetch_returns(ticker_dict, custom_start=None, custom_end=None, absolute=Fals
                 else:
                     ep = current; end_date = datetime.date.today()
                 if not csub.empty:
-                    sp = float(csub.iloc[0])
+                    # Anchor to the last close BEFORE custom_start (prior period's close), matching
+                    # the MTD/calendar "to-date" convention, so a custom month range (e.g. 11/1-11/30)
+                    # equals that month's calendar return instead of dropping the first trading day.
+                    cprior = close[close.index < cdt]
+                    sp = float(cprior.iloc[-1]) if not cprior.empty else float(csub.iloc[0])
                     if absolute:
                         returns["Custom"] = round(ep - sp, 4)
                     else:
