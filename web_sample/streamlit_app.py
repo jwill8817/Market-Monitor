@@ -6189,18 +6189,20 @@ def panel_corr_monitor(k):
         st.info(f"No correlation data for **{idxlabel}** yet — the daily job computes realized correlation "
                 "from its constituents after the close (starts after the next run)."); return
     _last=lambda s:(float(s.iloc[-1]) if (s is not None and len(s)) else None)
-    rcw=_last(prov.get("Realized cap-wt 63d")); rew=_last(prov.get("Realized eq-wt 63d"))
+    # Default tenor matches CBOE Implied 1M (≈21 trading days / ~30 cal days) — compare like with
+    # like. The 63d (~3M) measures stay available in the dropdown (pair with Implied 3M).
+    rcw=_last(prov.get("Realized cap-wt 21d")); rew=_last(prov.get("Realized eq-wt 21d"))
     i1=_last(prov.get("Implied 1M (CBOE)")); prem=(i1-rcw) if (i1 is not None and rcw is not None) else None
     def tile(c,label,val,color=TEXT1):
         c.markdown(f'<div style="font-family:Consolas;line-height:1.25"><span style="color:{TEXT2};font-size:11px">'
                    f'{label}</span><br><span style="color:{color};font-size:23px;font-weight:700">'
                    f'{("—" if val is None else f"{val:.0f}")}</span></div>', unsafe_allow_html=True)
     cc=st.columns(4)
-    tile(cc[0],"Realized cap-wt 63d", rcw, BLUE)
-    tile(cc[1],"Realized eq-wt 63d", rew, GREEN)
+    tile(cc[0],"Realized cap-wt 21d", rcw, BLUE)
+    tile(cc[1],"Realized eq-wt 21d", rew, GREEN)
     tile(cc[2],"Implied 1M (CBOE)", i1, ACCENT)
-    tile(cc[3],"Premium (impl − cap-wt)", prem, (GREEN if (prem or 0)>=0 else RED))
-    _dsel=[x for x in ["Realized cap-wt 63d","Realized eq-wt 63d","Implied 1M (CBOE)"] if x in prov] or list(prov)[:1]
+    tile(cc[3],"Premium (impl 1M − rlzd 21d)", prem, (GREEN if (prem or 0)>=0 else RED))
+    _dsel=[x for x in ["Realized cap-wt 21d","Realized eq-wt 21d","Implied 1M (CBOE)"] if x in prov] or list(prov)[:1]
     history_explorer(k+"_hx", lambda lab: prov.get(lab), list(prov), default_sel=_dsel,
                      unit="", title=f"{idxlabel} constituent correlation ×100  ·  0 = none, 100 = lockstep  ·  pick measures below",
                      ranges=["YTD","6M","1Y","2Y","3Y","5Y","10Y","All"], range_index=5)
@@ -6233,14 +6235,15 @@ def panel_corr_monitor(k):
         st.markdown(f'<div style="margin-top:12px;color:{TEXT2};font-family:Consolas;font-size:12px;">'
                     'Realized volatility — the market vs the average single stock (the two pieces behind '
                     'correlation)</div>', unsafe_allow_html=True)
-        iv=_last(vprov.get("Index realized vol 63d")); av=_last(vprov.get("Avg stock realized vol 63d"))
+        # Default to 21d realized vol to match VIX (30-day implied ≈ 21 trading days); 63d stays available.
+        iv=_last(vprov.get("Index realized vol 21d")); av=_last(vprov.get("Avg stock realized vol 21d"))
         vx=_last(vprov.get("VIX (implied index vol)"))
         vcc=st.columns(4)
-        tile(vcc[0],"Index realized vol 63d", iv, BLUE)
-        tile(vcc[1],"Avg stock realized vol 63d", av, GREEN)
+        tile(vcc[0],"Index realized vol 21d", iv, BLUE)
+        tile(vcc[1],"Avg stock realized vol 21d", av, GREEN)
         tile(vcc[2],"VIX (implied)", vx, ACCENT)
         tile(vcc[3],"Diversification gap (avg − idx)", (av-iv) if (av is not None and iv is not None) else None, YELLOW)
-        _vdef=[x for x in ["Index realized vol 63d","Avg stock realized vol 63d"] if x in vprov] or list(vprov)[:1]
+        _vdef=[x for x in ["Index realized vol 21d","Avg stock realized vol 21d"] if x in vprov] or list(vprov)[:1]
         history_explorer(k+"_vx", lambda lab: vprov.get(lab), list(vprov), default_sel=_vdef,
                          unit="%", title=f"{idxlabel} realized volatility — index vs average stock (annualized %)",
                          ranges=["YTD","6M","1Y","2Y","3Y","5Y","10Y","All"], range_index=5)
