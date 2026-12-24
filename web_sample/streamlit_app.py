@@ -1809,6 +1809,39 @@ def _rates_hist_series():
         if not df.empty: out[lbl]=(df["a"]-df["b"])
     return out
 
+# Yahoo yield INDICES that quote intraday during US market hours. Only these 4 tenors have a
+# free live source; the rest of the curve (2Y/3Y/7Y/20Y, bills) is FRED end-of-day only.
+# Note: ^IRX is the 13-week T-bill (a close proxy for the 3M CMT, small basis); ^FVX/^TNX/^TYX
+# are the 5/10/30Y CMT yield indices and track DGS5/10/30 tightly.
+_LIVE_YIELD={"3M":"^IRX","5Y":"^FVX","10Y":"^TNX","30Y":"^TYX"}
+
+@st.cache_data(ttl=120, show_spinner=False)
+def _live_us_yields():
+    """{tenor: (last, prior_close, ts_iso)} intraday yields from Yahoo. Short TTL so the panel
+    refreshes roughly live. last = freshest 5-min bar; prior_close = previous daily close of the
+    same index (so the intraday Δ is basis-free, not a cross-source FRED comparison)."""
+    import yfinance as yf
+    syms=list(_LIVE_YIELD.values()); out={}
+    try:
+        intr=yf.download(syms, period="1d", interval="5m", progress=False, threads=False, group_by="ticker")
+        daily=yf.download(syms, period="5d", interval="1d", progress=False, threads=False, group_by="ticker")
+    except Exception:
+        return out
+    def _col(df,sym):
+        try:
+            if isinstance(df.columns, pd.MultiIndex):
+                return df[sym]["Close"].dropna()
+            return df["Close"].dropna()
+        except Exception:
+            return None
+    for ten,sym in _LIVE_YIELD.items():
+        ci=_col(intr,sym); cd=_col(daily,sym)
+        if ci is None or ci.empty: continue
+        last=float(ci.iloc[-1]); ts=ci.index[-1]
+        prior=float(cd.iloc[-2]) if (cd is not None and len(cd)>=2) else None
+        out[ten]=(last, prior, ts.isoformat())
+    return out
+
 def panel_rates(k):
     with st.spinner("Loading Treasury curve (FRED)…"):
         try: trows,srows,asof=_rates_curve_data()
@@ -1821,14 +1854,41 @@ def panel_rates(k):
         if v is None: return f'<span style="color:{TEXT3}">—</span>'
         c=GREEN if v>=0 else RED
         return f'<span style="color:{c}">{v/100:+.2f}%</span>'
-    hdr=["Tenor","Yield"]+_cols
+    try: live=_live_us_yields()
+    except Exception: live={}
+    _LIVE_BADGE=(f'<span style="color:{GREEN};font-weight:700;font-size:9px">&#9679;LIVE</span>')
+    _EOD_BADGE=(f'<span style="color:{TEXT3};font-weight:700;font-size:9px">EOD</span>')
+    hdr=["Tenor","","Live","Δ Live","Yield (EOD)"]+_cols
     h='<div class="tbl-wrap"><table class="jaws"><tr>'+"".join(f"<th>{c}</th>" for c in hdr)+"</tr>"
     for r in trows:
-        h+=("<tr>"f"<td style='text-align:left'>{r['name']}</td><td>{r['level']:.2f}%</td>"
+        ten=r['name']; lw=live.get(ten)
+        badge=_LIVE_BADGE if lw else _EOD_BADGE
+        if lw:
+            llast,lprior,_=lw
+            live_c=f"<span style='color:{BLUE};font-weight:700'>{llast:.2f}%</span>"
+            if lprior is not None:
+                dv=(llast-lprior)*100
+                dlive_c=f"<span style='color:{GREEN if dv>=0 else RED}'>{dv/100:+.2f}%</span>"
+            else:
+                dlive_c=f'<span style="color:{TEXT3}">—</span>'
+        else:
+            live_c=f'<span style="color:{TEXT3}">—</span>'; dlive_c=live_c
+        h+=("<tr>"f"<td style='text-align:left'>{ten}</td><td>{badge}</td>"
+            f"<td>{live_c}</td><td>{dlive_c}</td><td>{r['level']:.2f}%</td>"
             +"".join(f"<td>{_fb(r.get(p))}</td>" for p in _cols)+"</tr>")
     st.markdown(h+"</table></div>", unsafe_allow_html=True)
-    st.caption(f"US Treasury constant-maturity yields (FRED, as of **{asof}**). Yield and all change "
-               "columns in **% (percentage points)** — e.g. +0.40% = a 40 bp move. Green = yield rose, red = fell.")
+    _lts=""
+    if live:
+        try:
+            _lts=max(v[2] for v in live.values()); _lts=pd.Timestamp(_lts).strftime("%Y-%m-%d %H:%M %Z") or _lts
+        except Exception: _lts=""
+    st.caption(
+        f"{_LIVE_BADGE} **Live / Δ Live** — intraday yields from Yahoo for the only 4 tenors with a free live "
+        f"feed: **3M** (^IRX 13-wk bill), **5Y** (^FVX), **10Y** (^TNX), **30Y** (^TYX)"
+        + (f", last {_lts}" if _lts else "") + ". Δ Live = move vs the index's prior close. "
+        f"{_EOD_BADGE} all other tenors are **end-of-day only**.  •  "
+        f"**Yield (EOD)** and every period-change column are US Treasury constant-maturity yields "
+        f"(**FRED, as of {asof}** — ~1 business-day lag). All in **% (percentage points)**; green = yield rose, red = fell.")
     st.markdown(f'<div style="margin-top:10px;color:{TEXT2};font-family:Consolas;font-size:12px;">'
                 'Curve steepness — long yield minus short yield</div>', unsafe_allow_html=True)
     hdr2=["Spread","Level"]+_cols
