@@ -18,7 +18,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install deps
-        run: pip install "yfinance==1.4.1" pandas lxml certifi
+        run: pip install "yfinance==1.4.1" pandas lxml certifi openpyxl
       - name: Build heatmap datasets
         run: python scripts/heatmap_daily.py sp500 nasdaq100 dow
       - name: Build CFTC COT positioning

@@ -16,6 +16,7 @@ Sources (all free, no key except FRED which also has a keyless fallback):
   ES  Bonos}
 """
 import datetime as dt
+import io
 import json
 import os
 import pathlib
@@ -23,6 +24,7 @@ import re
 import ssl
 import time
 import urllib.request
+import zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 OUT = ROOT / "data" / "global_rates.json"
@@ -130,25 +132,89 @@ def _bundesbank(tenor_code):
     return out
 
 
-# ── Bank of England (gilt par yields), daily ─────────────────────────────────
-_BOE_TENORS = {"5Y": "IUDSNPY", "10Y": "IUDMNPY", "20Y": "IUDLNPY"}
+# ── Bank of England GLC nominal spot curve (full curve incl. short end), daily ──
+# The simple IADB feed only carries 5y/10y/20y par yields, so the UK curve had no 1y/2y/3y.
+# The BoE "yield curve" spreadsheets publish the fitted nominal SPOT curve at 0.5y steps —
+# we pull the long archive (last ~10y members) + the current-month file and keep whole-year tenors.
+_BOE_GLC_WANT = {"1Y": 1.0, "2Y": 2.0, "3Y": 3.0, "5Y": 5.0, "7Y": 7.0,
+                 "10Y": 10.0, "15Y": 15.0, "20Y": 20.0, "30Y": 30.0}
+_BOE_ARCHIVE = ("https://www.bankofengland.co.uk/-/media/boe/files/statistics/"
+                "yield-curves/glcnominalddata.zip")
+_BOE_LATEST = ("https://www.bankofengland.co.uk/-/media/boe/files/statistics/"
+               "yield-curves/latest-yield-curve-data.zip")
+_GLC_SHEET = "4. spot curve"
 
 
-def _boe(code):
-    frm = (dt.date.today() - dt.timedelta(days=int(HIST_YEARS * 366))).strftime("%d/%b/%Y")
-    url = ("https://www.bankofengland.co.uk/boeapps/iadb/fromshowcolumns.asp?csv.x=yes"
-           f"&Datefrom={frm}&Dateto=now&SeriesCodes={code}&CSVF=TN&UsingCodes=Y")
-    csv = _http(url)
-    out = {}
-    for line in csv.splitlines()[1:]:
-        parts = line.split(",")
-        if len(parts) >= 2:
+def _glc_parse(xlsx_bytes):
+    """Parse one BoE GLC nominal workbook → {tenor: {date: yield}} for the wanted whole-year points.
+    Layout: row index 3 holds maturities in years across the columns; data rows start at index 5
+    with the date in column 0."""
+    import pandas as pd
+    df = pd.read_excel(io.BytesIO(xlsx_bytes), sheet_name=_GLC_SHEET, header=None)
+    mats = df.iloc[3]
+    colmap = {}
+    for lbl, yr in _BOE_GLC_WANT.items():
+        for c in range(1, df.shape[1]):
             try:
-                d = dt.datetime.strptime(parts[0].strip(), "%d %b %Y").date().isoformat()
-                out[d] = float(parts[1])
-            except (ValueError, IndexError):
+                if abs(float(mats.iloc[c]) - yr) < 1e-9:
+                    colmap[lbl] = c
+                    break
+            except (ValueError, TypeError):
                 pass
-    return out
+    cutoff = _cutoff_iso()
+    out = {lbl: {} for lbl in colmap}
+    for r in range(5, df.shape[0]):
+        try:
+            iso = pd.Timestamp(df.iloc[r, 0]).date().isoformat()
+        except Exception:
+            continue
+        if iso < cutoff:
+            continue
+        for lbl, c in colmap.items():
+            v = df.iloc[r, c]
+            if pd.notna(v):
+                try:
+                    out[lbl][iso] = round(float(v), 3)
+                except (ValueError, TypeError):
+                    pass
+    return {t: s for t, s in out.items() if s}
+
+
+def _boe_glc():
+    """Full UK nominal gilt spot curve (1y..30y) from the BoE GLC spreadsheets: historical archive
+    (only the per-era members covering the last ~10y) + the current-month file. {tenor:{date:yield}}."""
+    merged = {}
+
+    def _merge(parsed):
+        for t, s in parsed.items():
+            merged.setdefault(t, {}).update(s)
+
+    def _fetch(url, timeout):
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0", "Accept": "*/*"})
+        return urllib.request.urlopen(req, timeout=timeout, context=_CTX).read()
+
+    cutoff_year = int(_cutoff_iso()[:4])
+    # Historical archive — one big zip of per-era workbooks; read only those overlapping the window.
+    try:
+        z = zipfile.ZipFile(io.BytesIO(_fetch(_BOE_ARCHIVE, 180)))
+        for n in z.namelist():
+            if not n.lower().endswith(".xlsx"):
+                continue
+            yrs = re.findall(r"(\d{4})", n)
+            end_year = int(yrs[-1]) if yrs else 9999
+            if "present" in n.lower() or end_year >= cutoff_year:
+                _merge(_glc_parse(z.read(n)))
+    except Exception as e:
+        print(f"  GB GLC archive: {e}")
+    # Current-month file — the few most-recent days not yet in the archive.
+    try:
+        z = zipfile.ZipFile(io.BytesIO(_fetch(_BOE_LATEST, 90)))
+        for n in z.namelist():
+            if "nominal" in n.lower() and n.lower().endswith(".xlsx"):
+                _merge(_glc_parse(z.read(n)))
+    except Exception as e:
+        print(f"  GB GLC latest: {e}")
+    return {t: s for t, s in merged.items() if s}
 
 
 # ── Japan MOF (JGB interest rates), daily full curve ─────────────────────────
@@ -241,15 +307,13 @@ def main():
               "Daily fitted Bund yields (listed Federal securities).", de)
     if r: countries.append(r); print(f"DE  tenors={len(r['tenors'])} obs={len(r['dates'])}")
 
-    # GB — Bank of England daily gilt par yields
-    gb = {}
-    for t, code in _BOE_TENORS.items():
-        try:
-            gb[t] = _boe(code)
-        except Exception as e:
-            print(f"  GB {t}: {e}")
-    r = _pack("GB", "United Kingdom", "Gilt", "daily", "Bank of England (IADB par yields)",
-              "Daily gilt par yields (5y/10y/20y benchmark points only).", gb)
+    # GB — Bank of England GLC nominal spot curve (full curve incl. 1y/2y/3y short end)
+    try:
+        gb = _boe_glc()
+    except Exception as e:
+        gb = {}; print(f"  GB: {e}")
+    r = _pack("GB", "United Kingdom", "Gilt", "daily", "Bank of England (GLC nominal spot curve)",
+              "Daily fitted gilt spot yields across the curve (1y–30y).", gb)
     if r: countries.append(r); print(f"GB  tenors={len(r['tenors'])} obs={len(r['dates'])}")
 
     # JP — Japan MOF daily full curve
