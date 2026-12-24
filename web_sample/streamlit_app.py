@@ -1299,7 +1299,8 @@ def history_explorer(k, provider, labels, default_sel=None, unit="", title="Hist
             rebase=st.checkbox("Rebase to 100 (index growth from the window start)",
                                value=rebase_default, key=k+"_hxreb")
     cc=st.columns([1.3,1.1,1.3,1.2,1.2])
-    _ranges=ranges if ranges is not None else ["1Y","2Y","3Y","5Y","10Y","20Y","All","Custom"]
+    _ranges=ranges if ranges is not None else ["1W","1M","3M","6M","MTD","QTD","YTD",
+                                               "1Y","2Y","3Y","5Y","10Y","20Y","All","Custom"]
     if "Custom" not in _ranges: _ranges=_ranges+["Custom"]
     rsel=cc[0].selectbox("Range",_ranges,index=min(range_index,len(_ranges)-1),key=k+"_hxr")
     roll_m=None
@@ -1319,11 +1320,17 @@ def history_explorer(k, provider, labels, default_sel=None, unit="", title="Hist
         _cs=d1.date_input("Start", value=date.today()-relativedelta(years=5), key=k+"_hxcs", min_value=date(1900,1,1))
         _ce=d2.date_input("End", value=date.today(), key=k+"_hxce", min_value=date(1900,1,1))
         lo,hi=pd.Timestamp(_cs),pd.Timestamp(_ce)
+    elif rsel=="MTD":
+        _t=date.today(); lo=pd.Timestamp(date(_t.year,_t.month,1)); hi=pd.Timestamp(_t)
+    elif rsel=="QTD":
+        _t=date.today(); _q=3*((_t.month-1)//3)+1
+        lo=pd.Timestamp(date(_t.year,_q,1)); hi=pd.Timestamp(_t)
     elif rsel=="YTD":
         lo=pd.Timestamp(date(date.today().year,1,1)); hi=pd.Timestamp(date.today())
     elif rsel!="All":
-        _n=int(rsel[:-1])
-        _delta=relativedelta(months=_n) if rsel.endswith("M") else relativedelta(years=_n)
+        _n=int(rsel[:-1]); _u=rsel[-1]
+        _delta=(relativedelta(weeks=_n) if _u=="W" else
+                relativedelta(months=_n) if _u=="M" else relativedelta(years=_n))
         lo=pd.Timestamp(date.today()-_delta); hi=pd.Timestamp(date.today())
     def _window(s):
         if lo is not None: s=s[s.index>=lo]
@@ -1728,7 +1735,7 @@ def panel_returns(catkey, label, k):
     _names=list(data.keys())
     history_explorer(k+"_hx", lambda lab: md_history(tmap.get(lab, lab)), _names,
                      default_sel=[_names[0]] if _names else [], unit="", title=f"{label} — history",
-                     basis="price")
+                     basis="price", range_index=10)   # default view = 5Y within the extended range list
 
 # ── Treasury curve + steepness (FRED constant-maturity yields) ──
 _RATE_TENORS=[("3M","DGS3MO"),("6M","DGS6MO"),("1Y","DGS1"),("2Y","DGS2"),("3Y","DGS3"),
