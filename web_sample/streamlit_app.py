@@ -233,7 +233,9 @@ def md_returns(key, custom_start=None, custom_end=None, absolute=False):
           "risk_premia":getattr(md,"RISK_PREMIA",{}),
           "aqr":getattr(md,"AQR_FUNDS",{}),
           "crypto":getattr(md,"CRYPTO",{}),
-          "levered":getattr(md,"LEVERED",{})}
+          "levered":getattr(md,"LEVERED",{}),
+          "intl_sectors":getattr(md,"INTL_SECTORS",{}),
+          "intl_factors":getattr(md,"INTL_FACTORS",{})}
     cs=pd.Timestamp(custom_start).date() if custom_start else None
     ce=pd.Timestamp(custom_end).date() if custom_end else None
     try:
@@ -252,7 +254,9 @@ def md_calendar(key, n_years=6, absolute=False):
           "risk_premia":getattr(md,"RISK_PREMIA",{}),
           "aqr":getattr(md,"AQR_FUNDS",{}),
           "crypto":getattr(md,"CRYPTO",{}),
-          "levered":getattr(md,"LEVERED",{})}
+          "levered":getattr(md,"LEVERED",{}),
+          "intl_sectors":getattr(md,"INTL_SECTORS",{}),
+          "intl_factors":getattr(md,"INTL_FACTORS",{})}
     return md.fetch_calendar_returns(dmap[key], n_years=n_years, absolute=absolute), dmap[key]
 
 @st.cache_data(ttl=900, show_spinner=False)
@@ -6304,84 +6308,92 @@ def panel_global_rates(k):
             if s is not None and not s.empty: c["_policy"]=s.dropna()
     def _pol_latest(c):
         s=c.get("_policy"); return float(s.iloc[-1]) if (s is not None and not s.empty) else None
-    # ── Snapshot curve table: rows = tenors (policy first), cols = countries ──
-    all_ten=_gr_tenorsort({t for c in countries for t in c.get("tenors",[])})
-    disp_ten=(["Policy"] if any(c.get("_policy") is not None for c in countries) else [])+all_ten
-    hh=["Tenor"]+[f'{c["label"]}<br><span style="color:{TEXT3};font-size:9px">{c["bond"]}</span> '
-                  f'{_gr_freqbadge(c["freq"])}' for c in countries]
-    h='<div class="tbl-wrap"><table class="jaws"><tr>'+"".join(f"<th>{x}</th>" for x in hh)+"</tr>"
-    for t in disp_ten:
-        tlab=("Policy <span style='color:%s;font-size:9px'>CB o/n</span>"%TEXT3 if t=="Policy"
-              else t)
-        h+=f"<tr><td style='font-weight:700'>{tlab}</td>"
-        for c in countries:
-            if t=="Policy":
-                pv=_pol_latest(c)
-                h+=(f"<td style='color:{BLUE}'>{pv:.2f}</td>" if pv is not None
-                    else f"<td style='color:{TEXT3}'>—</td>")
-            else:
-                lat=c.get("latest",{}).get(t)
-                h+=(f"<td>{lat['v']:.2f}</td>" if lat else f"<td style='color:{TEXT3}'>—</td>")
-        h+="</tr>"
-    st.markdown(h+"</table></div>", unsafe_allow_html=True)
-    st.caption(f"**Sovereign yield curves** (%), latest available. As of **{data.get('asof','')}**. "
-               + " · ".join(f"{c['label']}: {c['source']} ({c['freq']})" for c in countries))
-    st.caption(f"{_gr_freqbadge('daily')} updated every business day · {_gr_freqbadge('monthly')} "
-               "monthly (OECD 10y benchmark only — no free daily multi-tenor curve) · "
-               f"{_gr_freqbadge('intraday')} intraday. Germany/UK/Japan/US are **daily full/benchmark "
-               "curves**; France/Italy/Spain are **monthly 10y** until a free daily source is wired in.")
-    _polsrc=", ".join(f"{labels[code]}={cb}" for code,(ar,cb) in _GR_CB.items()
-                      if code in by and by[code].get("_policy") is not None)
-    st.caption(f"<span style='color:{BLUE}'>**Policy**</span> row = current **central-bank policy rate** "
-               f"(BIS, daily): {_polsrc}. Euro-area countries share the **ECB** rate.", unsafe_allow_html=True)
-
-    # ── Country drill-in: level & period changes by tenor (like the US Rates tab) ──
-    st.markdown(f'<div style="margin-top:10px;color:{TEXT2};font-family:Consolas;font-size:12px;">'
-                'Country drill-in — level and change over each period, by tenor</div>',
-                unsafe_allow_html=True)
     import datetime as _dt
-    _csel=st.selectbox("Country", [c["label"] for c in countries], key=k+"_dcty")
-    _dc=next((x for x in countries if x["label"]==_csel), countries[0])
-    _today=_dt.date.today()
-    _periods=[("1D",None),("1W",_today-_dt.timedelta(days=7)),
-              ("MTD",_today.replace(day=1)-_dt.timedelta(days=1)),
-              ("QTD",_dt.date(_today.year,3*((_today.month-1)//3)+1,1)-_dt.timedelta(days=1)),
-              ("YTD",_dt.date(_today.year-1,12,31)),
-              ("1Y",_today-relativedelta(years=1)),("3Y",_today-relativedelta(years=3))]
-    def _chg_bps(s, ref):
-        if s is None or s.empty: return None
-        cur=float(s.iloc[-1])
-        if ref is None:
-            if len(s)<2: return None
-            base=float(s.iloc[-2])
-        else:
-            prior=s[s.index<=pd.Timestamp(ref)]
-            if prior.empty: return None
-            base=float(prior.iloc[-1])
-        return (cur-base)*100
-    _ser={t:_gr_series(_dc,t) for t in _gr_disp_tenors(_dc)}
-    _ser={t:s for t,s in _ser.items() if s is not None and not s.empty}
-    hh3=["Tenor","Latest %","1D","1W","MTD","QTD","YTD","1Y","3Y","52w range %"]
-    h3='<div class="tbl-wrap"><table class="jaws"><tr>'+"".join(f"<th>{x}</th>" for x in hh3)+"</tr>"
+    # View toggle: cross-country curve snapshot, or a US-Rates-style movement-by-period table.
+    _view=st.radio("View", ["Curve snapshot (all countries)","Rate movement by period (US-style)"],
+                   horizontal=True, key=k+"_grview")
+    _snap=(_view.startswith("Curve"))
+    # ── Snapshot curve table: rows = tenors (policy first), cols = countries ──
+    if _snap:
+        all_ten=_gr_tenorsort({t for c in countries for t in c.get("tenors",[])})
+        disp_ten=(["Policy"] if any(c.get("_policy") is not None for c in countries) else [])+all_ten
+        hh=["Tenor"]+[f'{c["label"]}<br><span style="color:{TEXT3};font-size:9px">{c["bond"]}</span> '
+                      f'{_gr_freqbadge(c["freq"])}' for c in countries]
+        h='<div class="tbl-wrap"><table class="jaws"><tr>'+"".join(f"<th>{x}</th>" for x in hh)+"</tr>"
+        for t in disp_ten:
+            tlab=("Policy <span style='color:%s;font-size:9px'>CB o/n</span>"%TEXT3 if t=="Policy"
+                  else t)
+            h+=f"<tr><td style='font-weight:700'>{tlab}</td>"
+            for c in countries:
+                if t=="Policy":
+                    pv=_pol_latest(c)
+                    h+=(f"<td style='color:{BLUE}'>{pv:.2f}</td>" if pv is not None
+                        else f"<td style='color:{TEXT3}'>—</td>")
+                else:
+                    lat=c.get("latest",{}).get(t)
+                    h+=(f"<td>{lat['v']:.2f}</td>" if lat else f"<td style='color:{TEXT3}'>—</td>")
+            h+="</tr>"
+        st.markdown(h+"</table></div>", unsafe_allow_html=True)
+        st.caption(f"**Sovereign yield curves** (%), latest available. As of **{data.get('asof','')}**. "
+                   + " · ".join(f"{c['label']}: {c['source']} ({c['freq']})" for c in countries))
+        st.caption(f"{_gr_freqbadge('daily')} updated every business day · {_gr_freqbadge('monthly')} "
+                   "monthly (OECD 10y benchmark only — no free daily multi-tenor curve) · "
+                   f"{_gr_freqbadge('intraday')} intraday. Germany/UK/Japan/US are **daily full/benchmark "
+                   "curves**; France/Italy/Spain are **monthly 10y** until a free daily source is wired in.")
+        _polsrc=", ".join(f"{labels[code]}={cb}" for code,(ar,cb) in _GR_CB.items()
+                          if code in by and by[code].get("_policy") is not None)
+        st.caption(f"<span style='color:{BLUE}'>**Policy**</span> row = current **central-bank policy rate** "
+                   f"(BIS, daily): {_polsrc}. Euro-area countries share the **ECB** rate.", unsafe_allow_html=True)
+
+    # ── Country movement-by-period table (same layout as the US Rates tab) ──
     _drows=[]
-    for t,s in _ser.items():
-        cur=float(s.iloc[-1])
-        s52=s[s.index>=pd.Timestamp(_today-relativedelta(years=1))]
-        rng=f"{s52.min():.2f}–{s52.max():.2f}" if not s52.empty else "—"
-        cell=f"{BLUE}" if t=="Policy" else TEXT1
-        h3+=f"<tr><td style='font-weight:700'>{t}</td><td style='color:{cell}'>{cur:.2f}</td>"
-        row={"Tenor":t,"Latest_pct":round(cur,3)}
-        for lab,ref in _periods:
-            v=_chg_bps(s,ref); row[lab+"_%"]=None if v is None else round(v/100,3)
-            if v is None: h3+=f"<td style='color:{TEXT3}'>—</td>"
-            else: h3+=f"<td style='color:{GREEN if v>=0 else RED}'>{v/100:+.2f}%</td>"
-        h3+=f"<td style='color:{TEXT3}'>{rng}</td></tr>"; _drows.append(row)
-    st.markdown(h3+"</table></div>", unsafe_allow_html=True)
-    st.caption(f"**{_dc['label']} {_dc['bond']}** — level and change in **% (percentage points)** over each "
-               f"period, e.g. +0.40% = a 40 bp move (green = yield up, red = down). "
-               f"{_gr_freqbadge(_dc['freq'])} {_dc['source']}. "
-               + ("Monthly market — changes are at month granularity and short periods may be blank."
-                  if _dc['freq']=="monthly" else "Policy = central-bank rate (BIS)."))
+    if not _snap:
+        st.markdown(f'<div style="margin-top:6px;color:{TEXT2};font-family:Consolas;font-size:12px;">'
+                    'Rate movement — level and change over each period, by tenor (like US Rates)</div>',
+                    unsafe_allow_html=True)
+        _csel=st.selectbox("Country", [c["label"] for c in countries], key=k+"_dcty")
+        _dc=next((x for x in countries if x["label"]==_csel), countries[0])
+        _today=_dt.date.today()
+        _wtd=_today-_dt.timedelta(days=int(pd.Timestamp(_today).weekday()))   # Monday of this week
+        _periods=[("1D",None),("WTD",_wtd-_dt.timedelta(days=1)),
+                  ("MTD",_today.replace(day=1)-_dt.timedelta(days=1)),
+                  ("QTD",_dt.date(_today.year,3*((_today.month-1)//3)+1,1)-_dt.timedelta(days=1)),
+                  ("YTD",_dt.date(_today.year-1,12,31)),
+                  ("1Y",_today-relativedelta(years=1)),("3Y",_today-relativedelta(years=3)),
+                  ("5Y",_today-relativedelta(years=5)),("10Y",_today-relativedelta(years=10))]
+        def _chg_bps(s, ref):
+            if s is None or s.empty: return None
+            cur=float(s.iloc[-1])
+            if ref is None:
+                if len(s)<2: return None
+                base=float(s.iloc[-2])
+            else:
+                prior=s[s.index<=pd.Timestamp(ref)]
+                if prior.empty: return None
+                base=float(prior.iloc[-1])
+            return (cur-base)*100
+        _ser={t:_gr_series(_dc,t) for t in _gr_disp_tenors(_dc)}
+        _ser={t:s for t,s in _ser.items() if s is not None and not s.empty}
+        hh3=["Tenor","Latest %","1D","WTD","MTD","QTD","YTD","1Y","3Y","5Y","10Y","52w range %"]
+        h3='<div class="tbl-wrap"><table class="jaws"><tr>'+"".join(f"<th>{x}</th>" for x in hh3)+"</tr>"
+        for t,s in _ser.items():
+            cur=float(s.iloc[-1])
+            s52=s[s.index>=pd.Timestamp(_today-relativedelta(years=1))]
+            rng=f"{s52.min():.2f}–{s52.max():.2f}" if not s52.empty else "—"
+            cell=f"{BLUE}" if t=="Policy" else TEXT1
+            h3+=f"<tr><td style='font-weight:700'>{t}</td><td style='color:{cell}'>{cur:.2f}</td>"
+            row={"Tenor":t,"Latest_pct":round(cur,3)}
+            for lab,ref in _periods:
+                v=_chg_bps(s,ref); row[lab+"_%"]=None if v is None else round(v/100,3)
+                if v is None: h3+=f"<td style='color:{TEXT3}'>—</td>"
+                else: h3+=f"<td style='color:{GREEN if v>=0 else RED}'>{v/100:+.2f}%</td>"
+            h3+=f"<td style='color:{TEXT3}'>{rng}</td></tr>"; _drows.append(row)
+        st.markdown(h3+"</table></div>", unsafe_allow_html=True)
+        st.caption(f"**{_dc['label']} {_dc['bond']}** — level and change in **% (percentage points)** over each "
+                   f"period, e.g. +0.40% = a 40 bp move (green = yield up, red = down). "
+                   f"{_gr_freqbadge(_dc['freq'])} {_dc['source']}. "
+                   + ("Monthly market — changes are at month granularity and short periods may be blank."
+                      if _dc['freq']=="monthly" else "Policy = central-bank rate (BIS)."))
     if _drows:
         dl(pd.DataFrame(_drows), "Export drill-in", f"JAWS_global_rates_{_dc['code']}.xlsx", k+"_ddl")
 
@@ -6508,7 +6520,9 @@ def panel_levered_spread(k):
 
 RETURN_CATS={"Equity Indices":"indices","Volatility & Correlation":"volatility","FX":"fx",
              "Fixed Income":"fixed_income","Municipals":"munis","Factor ETFs":"factors",
-             "Commodities":"commodities","US Sectors":"sectors","Levered ETFs":"levered",
+             "Commodities":"commodities","US Sectors":"sectors",
+             "Global Sectors":"intl_sectors","International Factors":"intl_factors",
+             "Levered ETFs":"levered",
              "Hedge Funds":"hedge_funds",
              "Risk Premia":"risk_premia","AQR Strategies":"aqr","Crypto":"crypto"}
 # Tabs shown above each quadrant (radio = lazy: only the selected one loads).

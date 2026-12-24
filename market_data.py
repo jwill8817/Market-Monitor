@@ -380,6 +380,36 @@ SECTORS = {
     "S&P 500 (SPY)":        "SPY",
 }
 
+# Global (world) equity sectors — iShares Global GICS sector ETFs + MSCI ACWI benchmark.
+# USD-denominated, daily. Global = US + developed + EM, so these differ from the US SPDRs.
+INTL_SECTORS = {
+    "Technology (IXN)":      "IXN",
+    "Financials (IXG)":      "IXG",
+    "Health Care (IXJ)":     "IXJ",
+    "Cons. Discr. (RXI)":    "RXI",
+    "Cons. Staples (KXI)":   "KXI",
+    "Energy (IXC)":          "IXC",
+    "Industrials (EXI)":     "EXI",
+    "Materials (MXI)":       "MXI",
+    "Utilities (JXI)":       "JXI",
+    "Comm. Services (IXP)":  "IXP",
+    "MSCI ACWI (ACWI)":      "ACWI",
+}
+
+# International / global equity style factors — MSCI international & global factor ETFs (USD, daily).
+# Deliberately ex-US / global (not the US factor set in FACTORS), with EAFE & ACWI benchmarks.
+INTL_FACTORS = {
+    "Intl Value (IVLU)":      "IVLU",   # MSCI Intl (EAFE) Value
+    "Intl Momentum (IMTM)":   "IMTM",   # MSCI Intl Momentum
+    "Intl Quality (IQLT)":    "IQLT",   # MSCI Intl Quality
+    "Intl Small-Cap (ISCF)":  "ISCF",   # MSCI Intl Small-Cap (size)
+    "Intl Min Vol (EFAV)":    "EFAV",   # MSCI EAFE Min Volatility
+    "EAFE Value (EFV)":       "EFV",    # MSCI EAFE Value
+    "Global Min Vol (ACWV)":  "ACWV",   # MSCI ACWI Min Volatility
+    "MSCI EAFE (EFA)":        "EFA",    # developed ex-US benchmark
+    "MSCI ACWI (ACWI)":       "ACWI",   # all-country benchmark
+}
+
 # Hedge-fund-strategy proxies — investable liquid-alt / HF-replication ETFs & funds.
 # (HFRI / Pivotal Path proprietary indices are subscription-only, not free; these
 #  tradeable vehicles are the closest freely-available read on HF strategy returns.)
