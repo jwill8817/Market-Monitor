@@ -513,24 +513,42 @@ AI_BUILDOUT = {
         "Nvidia (NVDA)": "NVDA", "Broadcom (AVGO)": "AVGO", "AMD (AMD)": "AMD",
         "TSMC (TSM)": "TSM", "ASML (ASML)": "ASML", "Micron (MU)": "MU",
         "Marvell (MRVL)": "MRVL", "Arm (ARM)": "ARM", "Applied Materials (AMAT)": "AMAT",
-        "Lam Research (LRCX)": "LRCX", "KLA (KLAC)": "KLAC", "Arista (ANET)": "ANET",
-        "Super Micro (SMCI)": "SMCI",
+        "Lam Research (LRCX)": "LRCX", "KLA (KLAC)": "KLAC", "Monolithic Power (MPWR)": "MPWR",
+    },
+    "Networking & Optical": {
+        "Arista (ANET)": "ANET", "Credo (CRDO)": "CRDO", "Astera Labs (ALAB)": "ALAB",
+        "Coherent (COHR)": "COHR", "Ciena (CIEN)": "CIEN", "Lumentum (LITE)": "LITE",
+    },
+    "Servers & Storage": {
+        "Dell (DELL)": "DELL", "HP Enterprise (HPE)": "HPE", "Super Micro (SMCI)": "SMCI",
+        "Western Digital (WDC)": "WDC", "Seagate (STX)": "STX",
     },
     "Hyperscalers / Cloud": {
         "Microsoft (MSFT)": "MSFT", "Alphabet (GOOGL)": "GOOGL", "Amazon (AMZN)": "AMZN",
         "Meta (META)": "META", "Oracle (ORCL)": "ORCL",
     },
+    "Models & Labs": {
+        "Anthropic (ANT)": "ANT", "Baidu / Ernie (BIDU)": "BIDU",
+        "Alibaba / Qwen (BABA)": "BABA", "IBM / Granite (IBM)": "IBM",
+    },
     "Data-Center REITs": {
         "Equinix (EQIX)": "EQIX", "Digital Realty (DLR)": "DLR",
+        "Iron Mountain (IRM)": "IRM", "American Tower (AMT)": "AMT",
     },
     "Neoclouds / AI Infra": {
         "CoreWeave (CRWV)": "CRWV", "Nebius (NBIS)": "NBIS", "Applied Digital (APLD)": "APLD",
         "IREN (IREN)": "IREN", "Cipher Mining (CIFR)": "CIFR", "Core Scientific (CORZ)": "CORZ",
+        "TeraWulf (WULF)": "WULF", "Hut 8 (HUT)": "HUT", "Bitdeer (BTDR)": "BTDR",
     },
     "Power, Grid & Electrical": {
         "Vistra (VST)": "VST", "Constellation (CEG)": "CEG", "Talen (TLN)": "TLN",
-        "NRG Energy (NRG)": "NRG", "GE Vernova (GEV)": "GEV", "Vertiv (VRT)": "VRT",
-        "Eaton (ETN)": "ETN", "Quanta (PWR)": "PWR",
+        "NRG Energy (NRG)": "NRG", "GE Vernova (GEV)": "GEV", "Eaton (ETN)": "ETN",
+        "Quanta (PWR)": "PWR", "Bloom Energy (BE)": "BE", "Powell (POWL)": "POWL",
+        "nVent (NVT)": "NVT", "Cummins (CMI)": "CMI",
+    },
+    "Cooling & Thermal": {
+        "Vertiv (VRT)": "VRT", "Modine (MOD)": "MOD", "Trane (TT)": "TT",
+        "Johnson Controls (JCI)": "JCI", "Comfort Systems (FIX)": "FIX",
     },
     "Nuclear & Uranium": {
         "Cameco (CCJ)": "CCJ", "Centrus (LEU)": "LEU", "NuScale (SMR)": "SMR",
