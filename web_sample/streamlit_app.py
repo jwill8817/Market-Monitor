@@ -235,7 +235,9 @@ def md_returns(key, custom_start=None, custom_end=None, absolute=False):
           "crypto":getattr(md,"CRYPTO",{}),
           "levered":getattr(md,"LEVERED",{}),
           "intl_sectors":getattr(md,"INTL_SECTORS",{}),
-          "intl_factors":getattr(md,"INTL_FACTORS",{})}
+          "intl_factors":getattr(md,"INTL_FACTORS",{}),
+          "ai_buildout":getattr(md,"AI_BUILDOUT_ALL",{}),
+          "ai_buildout_fi":getattr(md,"AI_BUILDOUT_FI",{})}
     cs=pd.Timestamp(custom_start).date() if custom_start else None
     ce=pd.Timestamp(custom_end).date() if custom_end else None
     try:
@@ -256,7 +258,9 @@ def md_calendar(key, n_years=6, absolute=False):
           "crypto":getattr(md,"CRYPTO",{}),
           "levered":getattr(md,"LEVERED",{}),
           "intl_sectors":getattr(md,"INTL_SECTORS",{}),
-          "intl_factors":getattr(md,"INTL_FACTORS",{})}
+          "intl_factors":getattr(md,"INTL_FACTORS",{}),
+          "ai_buildout":getattr(md,"AI_BUILDOUT_ALL",{}),
+          "ai_buildout_fi":getattr(md,"AI_BUILDOUT_FI",{})}
     return md.fetch_calendar_returns(dmap[key], n_years=n_years, absolute=absolute), dmap[key]
 
 @st.cache_data(ttl=900, show_spinner=False)
@@ -6521,6 +6525,131 @@ def panel_levered_spread(k):
                "rest are cumulative. ETFs are total-return. Source: Yahoo.")
     if rows: dl(pd.DataFrame(rows),"Export","JAWS_levered_spread.xlsx",k+"_dl")
 
+# ── AI build-out theme tab (equities by subsector + indices + fixed-income backdrop) ──
+@st.cache_data(ttl=900, show_spinner=False)
+def _ai_closes(tickers, start):
+    """Batched adjusted-close history for the AI universe → {ticker: Series}."""
+    import market_data as md
+    try: h=md.price_histories(list(tickers), start=start)
+    except Exception: h={}
+    out={}
+    for t in tickers:
+        s=h.get(t)
+        if s is None or getattr(s,"empty",True):
+            try: s=md.price_history(t, start=start)
+            except Exception: s=None
+        if s is not None and not getattr(s,"empty",True):
+            out[t]=pd.Series(s).dropna()
+    return out
+
+def _ai_ew_index(closes, tickers):
+    """Equal-weight, daily-rebalanced index (≈100 at start) from {ticker: Series}."""
+    cols={t:closes[t] for t in tickers if t in closes and not closes[t].empty}
+    if not cols: return None
+    P=pd.DataFrame(cols).sort_index()
+    ew=P.pct_change(fill_method=None).mean(axis=1, skipna=True)
+    ew=ew[ew.notna()]
+    if ew.empty: return None
+    return (1.0+ew).cumprod()*100.0
+
+@st.cache_data(ttl=900, show_spinner=False)
+def _ai_credit_series():
+    import fi_spreads as fs, market_data as md
+    out={}
+    for lbl,sid in getattr(md,"AI_BUILDOUT_CREDIT",{}).items():
+        try:
+            dd,vv=fs._fred_fetch_all(sid)
+            if dd: out[lbl]=pd.Series(vv,index=pd.to_datetime(dd)).dropna().sort_index()
+        except Exception: pass
+    return out
+
+def _ai_ret_table(groups, data):
+    """Render a subsector-grouped returns table over the standard RET_HDR columns."""
+    h='<div class="tbl-wrap"><table class="jaws"><tr>'+"".join(f"<th>{c}</th>" for c in RET_HDR)+"</tr>"
+    for sub,members in groups.items():
+        h+=f'<tr><td class="jaws-cat" colspan="{len(RET_HDR)}">{sub}</td></tr>'
+        for name,tk in members.items():
+            info=data.get(name) or {}; r=info.get("returns",{})
+            _fl,_fcol=_fresh_badge(tk)
+            nm=name+(f' <sup style="color:{_fcol};font-size:8.5px;">{_fl}</sup>' if _fl else "")
+            h+=("<tr>"f"<td>{nm}</td><td style='color:{TEXT3}'>{tk}</td>"
+                f"<td>{f_price(info.get('price'),name)}</td><td>{f_pct(info.get('change_1d'))}</td>"
+                f"<td>{f_pct(r.get('WTD'))}</td><td>{f_pct(r.get('MTD'))}</td><td>{f_pct(r.get('QTD'))}</td>"
+                f"<td>{f_pct(r.get('YTD'))}</td><td>{f_pct(r.get('1Y'))}</td>"
+                f"<td>{f_pct(r.get('3Y'))}</td><td>{f_pct(r.get('5Y'))}</td><td>{f_pct(r.get('10Y'))}</td>"
+                f"<td>{f_pct(r.get('Custom'))}</td></tr>")
+    st.markdown(h+"</table></div>", unsafe_allow_html=True)
+
+def panel_ai_buildout(k):
+    import market_data as md
+    groups=getattr(md,"AI_BUILDOUT",{})
+    if not groups:
+        st.info("AI build-out universe unavailable."); return
+    st.markdown(f'<div style="color:{TEXT2};font-family:Consolas;font-size:12px;">'
+                'The AI capex chain — chips, the hyperscalers spending, the data centres / neoclouds that house '
+                'compute, and the power / grid / nuclear complex feeding it — individual names, subsector indices, '
+                'and the credit backdrop.</div>', unsafe_allow_html=True)
+    cs=st.session_state.get(k+"_cs"); ce=st.session_state.get(k+"_ce")
+    with st.spinner("Loading AI build-out…"):
+        data,tmap=md_returns("ai_buildout", custom_start=cs.isoformat() if cs else None,
+                             custom_end=ce.isoformat() if ce else None)
+    data={n:i for n,i in (data or {}).items() if isinstance(i,dict)}
+    if not data:
+        st.warning("AI build-out data temporarily unavailable (data source may be rate-limiting)."); return
+    _ai_ret_table(groups, data)
+    st.caption("Total return (dividend-adjusted). Newly listed names (e.g. CoreWeave, Nebius) show blank "
+               "longer-period columns until they build history. **Thematic ETFs** are benchmarks, not single names.")
+    c1,c2,c3=st.columns([1,1,1])
+    c1.date_input("Custom start", value=cs, key=k+"_cs", min_value=date(1900,1,1))
+    c2.date_input("Custom end", value=ce, key=k+"_ce", min_value=date(1900,1,1))
+    _df=pd.DataFrame([{"Subsector":sub,"Name":n,"Ticker":t,"Price":(data.get(n) or {}).get("price"),
+        **{p:((data.get(n) or {}).get("returns",{}) or {}).get(p) for p in ["WTD","MTD","QTD","YTD","1Y","3Y","5Y","10Y","Custom"]}}
+        for sub,mem in groups.items() for n,t in mem.items()])
+    with c3: dl(_df,"Export","JAWS_AI_buildout.xlsx",k+"_dl")
+
+    # Composite + subsector indices and individual components (all rebased to 100).
+    start=(date.today()-relativedelta(years=10)).isoformat()
+    closes=_ai_closes(tuple(sorted(md.AI_BUILDOUT_ALL.values())), start)
+    idxmap={}
+    for sub in getattr(md,"AI_BUILDOUT_INDEX_GROUPS",[]):
+        s=_ai_ew_index(closes, list(groups.get(sub,{}).values()))
+        if s is not None: idxmap[f"{sub} — index (EW)"]=s
+    comp=_ai_ew_index(closes, [t for sub in md.AI_BUILDOUT_INDEX_GROUPS for t in groups.get(sub,{}).values()])
+    if comp is not None: idxmap["AI Build-out Index (EW)"]=comp
+    _n2t=md.AI_BUILDOUT_ALL
+    def _prov(label):
+        if label in idxmap: return idxmap[label]
+        tk=_n2t.get(label)
+        if tk and tk in closes: return closes[tk]
+        return md_history(tk) if tk else None
+    _labels=list(idxmap)+list(_n2t)
+    _dsel=[x for x in ["AI Build-out Index (EW)","Chips & Equipment — index (EW)",
+                       "Power, Grid & Electrical — index (EW)"] if x in idxmap] or _labels[:1]
+    history_explorer(k+"_hx", _prov, _labels, default_sel=_dsel, basis="price", rebase_default=True,
+                     title="AI build-out — composite & subsector indices + individual names (rebased to 100)")
+    st.caption("Indices are **equal-weight, daily-rebalanced** baskets of the single names in each subsector "
+               "(Thematic ETFs excluded), rebased to 100 at the window start — add any individual component "
+               "alongside. Rebase keeps names and indices on one comparable scale.")
+
+    # Fixed-income companion — credit backdrop + the instruments AI issuers actually use.
+    st.markdown(f'<div style="margin-top:12px;color:{TEXT2};font-family:Consolas;font-size:12px;">'
+                'Fixed income — credit backdrop &amp; the debt instruments AI issuers use</div>',
+                unsafe_allow_html=True)
+    cred=_ai_credit_series()
+    if cred:
+        history_explorer(k+"_cr", lambda lab: cred.get(lab), list(cred), default_sel=list(cred),
+                         unit="%", title="Corporate credit spreads — ICE BofA OAS (FRED), %",
+                         ranges=["YTD","6M","1Y","2Y","3Y","5Y","10Y","All"], range_index=4)
+    with st.spinner("Loading AI fixed-income proxies…"):
+        fidata,_=md_returns("ai_buildout_fi")
+    fidata={n:i for n,i in (fidata or {}).items() if isinstance(i,dict)}
+    if fidata:
+        _ai_ret_table({"Convertible & credit ETFs": md.AI_BUILDOUT_FI}, fidata)
+    st.caption("**Convertibles (CWB / ICVT)** are where many AI / neocloud names raise optionality-laden debt; "
+               "**LQD / VCIT / HYG** are the IG / HY credit tide. Single-name **CDS**, per-issuer **bond "
+               "yields / spreads** and primary **issuance** need paid data (Markit / Bloomberg / SIFMA) and "
+               "aren't shown.")
+
 RETURN_CATS={"Equity Indices":"indices","Volatility & Correlation":"volatility","FX":"fx",
              "Fixed Income":"fixed_income","Municipals":"munis","Factor ETFs":"factors",
              "Commodities":"commodities","US Sectors":"sectors",
@@ -6529,11 +6658,12 @@ RETURN_CATS={"Equity Indices":"indices","Volatility & Correlation":"volatility",
              "Hedge Funds":"hedge_funds",
              "Risk Premia":"risk_premia","AQR Strategies":"aqr","Crypto":"crypto"}
 # Tabs shown above each quadrant (radio = lazy: only the selected one loads).
-TABLE_TABS=["Watchlist","Custom Data"]+list(RETURN_CATS.keys())+["Levered Spread","FI Spreads","US Rates","Global Rates","Funding","Inflation","L/S Factors","Valuation"]
+TABLE_TABS=["Watchlist","Custom Data"]+list(RETURN_CATS.keys())+["AI Buildout","Levered Spread","FI Spreads","US Rates","Global Rates","Funding","Inflation","L/S Factors","Valuation"]
 PANEL_TABS=["Yield Curve","Chart","Realized Vol","Scanner"]
 
 def _dispatch(sel, k):
     if sel in RETURN_CATS:    panel_returns(RETURN_CATS[sel], sel, k)
+    elif sel=="AI Buildout":  panel_ai_buildout(k)
     elif sel=="FI Spreads":   panel_analytics(spreads_analytics,"Spreads","JAWS_FI_Spreads.xlsx",k)
     elif sel=="Levered Spread": panel_levered_spread(k)
     elif sel=="US Rates":     panel_rates(k)

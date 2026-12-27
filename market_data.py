@@ -504,6 +504,59 @@ CRYPTO = {
     "Litecoin (LTC)":   "LTC-USD",
 }
 
+# ── AI build-out theme — individual components grouped by subsector (name → ticker) ──
+# The capex chain behind AI: chips, the hyperscalers spending, the data centres/neoclouds that
+# house compute, and the power/grid/nuclear complex feeding it. "Thematic ETFs" are benchmarks
+# (excluded from the equal-weight composite index to avoid double-counting single names).
+AI_BUILDOUT = {
+    "Chips & Equipment": {
+        "Nvidia (NVDA)": "NVDA", "Broadcom (AVGO)": "AVGO", "AMD (AMD)": "AMD",
+        "TSMC (TSM)": "TSM", "ASML (ASML)": "ASML", "Micron (MU)": "MU",
+        "Marvell (MRVL)": "MRVL", "Arm (ARM)": "ARM", "Applied Materials (AMAT)": "AMAT",
+        "Lam Research (LRCX)": "LRCX", "KLA (KLAC)": "KLAC", "Arista (ANET)": "ANET",
+        "Super Micro (SMCI)": "SMCI",
+    },
+    "Hyperscalers / Cloud": {
+        "Microsoft (MSFT)": "MSFT", "Alphabet (GOOGL)": "GOOGL", "Amazon (AMZN)": "AMZN",
+        "Meta (META)": "META", "Oracle (ORCL)": "ORCL",
+    },
+    "Data-Center REITs": {
+        "Equinix (EQIX)": "EQIX", "Digital Realty (DLR)": "DLR",
+    },
+    "Neoclouds / AI Infra": {
+        "CoreWeave (CRWV)": "CRWV", "Nebius (NBIS)": "NBIS", "Applied Digital (APLD)": "APLD",
+        "IREN (IREN)": "IREN", "Cipher Mining (CIFR)": "CIFR", "Core Scientific (CORZ)": "CORZ",
+    },
+    "Power, Grid & Electrical": {
+        "Vistra (VST)": "VST", "Constellation (CEG)": "CEG", "Talen (TLN)": "TLN",
+        "NRG Energy (NRG)": "NRG", "GE Vernova (GEV)": "GEV", "Vertiv (VRT)": "VRT",
+        "Eaton (ETN)": "ETN", "Quanta (PWR)": "PWR",
+    },
+    "Nuclear & Uranium": {
+        "Cameco (CCJ)": "CCJ", "Centrus (LEU)": "LEU", "NuScale (SMR)": "SMR",
+        "Oklo (OKLO)": "OKLO", "Nano Nuclear (NNE)": "NNE",
+    },
+    "Thematic ETFs": {
+        "Semis (SMH)": "SMH", "AI Theme (AIQ)": "AIQ", "Data-Ctr REIT (SRVR)": "SRVR",
+        "Grid Infra (GRID)": "GRID", "Nuclear (NLR)": "NLR", "Uranium (URA)": "URA",
+    },
+}
+# Flat name→ticker for all AI components (for batched returns fetch).
+AI_BUILDOUT_ALL = {n: t for g in AI_BUILDOUT.values() for n, t in g.items()}
+# Subsectors whose single names make up the equal-weight composite (ETFs excluded).
+AI_BUILDOUT_INDEX_GROUPS = [g for g in AI_BUILDOUT if g != "Thematic ETFs"]
+
+# Fixed-income companions (free proxies). Single-name CDS / bond yields / primary issuance need
+# paid data (Markit/Bloomberg/SIFMA) and are intentionally omitted rather than approximated.
+AI_BUILDOUT_FI = {
+    "IG Corp (LQD)": "LQD", "IG Interm (VCIT)": "VCIT", "High Yield (HYG)": "HYG",
+    "Convertibles (CWB)": "CWB", "Convertibles (ICVT)": "ICVT",
+}
+# Macro credit backdrop — FRED ICE BofA option-adjusted spreads (%), daily. (label → FRED id)
+AI_BUILDOUT_CREDIT = {
+    "IG Corp OAS": "BAMLC0A0CM", "BBB OAS": "BAMLC0A4CBBB", "High-Yield OAS": "BAMLH0A0HYM2",
+}
+
 
 # Price indices exclude dividends. For these, compute RETURNS from the matching total-return
 # index (so YTD etc. include dividends) while still DISPLAYING the familiar price-index level.
